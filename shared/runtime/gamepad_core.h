@@ -107,14 +107,20 @@ static _Atomic int gamepadBackground, gamepadFocused = 1;
 /* Called on the main run loop by the already-open Switch HID motion stream. */
 void runtime_gamepad_switch_left(void *source, int x, int y) {
     GCController *controller = (__bridge GCController *)source;
-    if (rawLeftController != controller) { rawLeft = (SwitchLeftFallback){0}; memset(rawLeftReach, 0, sizeof rawLeftReach); }
+    if (rawLeftController != controller) {
+        rawLeft = (SwitchLeftFallback){.hidOnly = switch_pad_hid_only(controller.vendorName.UTF8String)};
+        memset(rawLeftReach, 0, sizeof rawLeftReach);
+    }
     rawLeftController = controller;
     switch_left_feed(&rawLeft, x, y, runtime_now_ns());
     refresh_gamepads();
 }
 void runtime_gamepad_switch_right(void *source, int x, int y) {
     GCController *controller = (__bridge GCController *)source;
-    if (rawRightController != controller) { rawRight = (SwitchLeftFallback){0}; memset(rawRightReach, 0, sizeof rawRightReach); }
+    if (rawRightController != controller) {
+        rawRight = (SwitchLeftFallback){.hidOnly = switch_pad_hid_only(controller.vendorName.UTF8String)};
+        memset(rawRightReach, 0, sizeof rawRightReach);
+    }
     rawRightController = controller;
     switch_left_feed(&rawRight, x, y, runtime_now_ns());
     refresh_gamepads();

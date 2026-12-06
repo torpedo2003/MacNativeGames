@@ -37,6 +37,7 @@
 #import <IOKit/hid/IOHIDManager.h>
 #endif
 #include "hid_imu.h"
+#include "switch_left_fallback.h"   /* switch_pad_hid_only */
 
 /* ---- rumble ----
    Simple pattern players (CHHapticPatternPlayer) only: on macOS 26.5.2 (25F84) the advanced player (looping) never gets
@@ -456,27 +457,11 @@ static BOOL hid_motion_start(GCController *c);
 static void hid_motion_stop(void);
 static uint64_t zeroSince;          /* the controller's handler queue */
 static BOOL motionSeen, hidAsked;   /* the controller's handler queue; reset on attach */
-static int motionBad;               /* the controller's handler queue; reset on attach */
 static void motion_sample(GCMotion *m) {   /* the controller's handler queue */
     if (m != motionPad.motion) return;   /* a queued sample from a pad that no longer feeds the fusion (games/odyssey) */
     GCAcceleration a = m.acceleration;
     if (m.hasGravityAndUserAcceleration) { a.x = m.gravity.x + m.userAcceleration.x; a.y = m.gravity.y + m.userAcceleration.y; a.z = m.gravity.z + m.userAcceleration.z; }
     const double acc[3] = {a.x, a.y, a.z}, gyro[3] = {m.rotationRate.x, m.rotationRate.y, m.rotationRate.z};
-    /* A Betop Kunpeng 20 Elite in Switch mode over USB (2026-12-05) gets a GCMotion whose samples carry NaN and 32768 G,
-       while its 0x30 reports hold a live sensor; such a sample would poison the fusion (the bow aim and the camera
-       froze). No real sensor reads beyond 16 G or 50 rad/s (2865 deg/s): those samples are dropped, and a few of them
-       hand the motion to the HID reports, as an all-zero GCMotion does below. */
-    BOOL bad = NO;
-    for (int i = 0; i < 3; i++)
-        if (!isfinite(acc[i]) || !isfinite(gyro[i]) || fabs(acc[i]) > 16 || fabs(gyro[i]) > 50) bad = YES;
-    if (bad) {
-        if (++motionBad == 5 && !hidAsked) {
-            hidAsked = YES;
-            fprintf(stderr, "[gyro] GameController motion gives impossible values (NaN or out of range): reading the HID reports instead\n");
-            dispatch_async(dispatch_get_main_queue(), ^{ if (m == motionPad.motion) hid_motion_start(motionPad); });
-        }
-        return;
-    }
     if (!motionSeen) {   /* a real sensor never reads exactly zero on all six axes; see hid_motion_start */
         if (!acc[0] && !acc[1] && !acc[2] && !gyro[0] && !gyro[1] && !gyro[2]) {
             uint64_t now = runtime_now_ns();
@@ -509,11 +494,7 @@ static IOHIDDeviceRef hidDevice;     /* main queue: open while motion or rumble 
 static BOOL hidMotion, hidRumble;    /* main queue: which of them does (motion: a Switch pad's IMU, or hid_imu_start's pad) */
 static const HidImuProfile *imuProfile;   /* main run loop: the pad hid_imu_start reads (PR #309), else NULL */
 static GCController *hidRumblePad;   /* main queue */
-/* A Pro Controller whose device is open for rumble only (its GCMotion works, so no HID motion): its reports still give
-   the sticks to runtime/gamepad.m's fallback. A Betop Kunpeng 20 Elite over USB (2026-12-05) has a working GCMotion
-   but sticks GameController reads as left and down whatever the push. */
-static GCController *hidStickPad;    /* main queue */
-static dispatch_queue_t hidOut;     /* every output report, in order; the packet counter is its own */
+static dispatch_queue_t hidOut;      /* every output report, in order; the packet counter is its own */
 static IOHIDDeviceRef hidCountDev[2]; /* hidOut: which device each packet counter belongs to (compared, not retained) */
 static uint8_t hidCount[2];           /* hidOut */
 static IOHIDManagerRef hidLeftManager;   /* main queue: the left Joy-Con of a paired set, for rumble only */
@@ -600,13 +581,7 @@ static void hid_report(void *ctx, IOReturn result, void *sender, IOHIDReportType
         int level = p[2] >> 5;
         runtime_gamepad_hid_battery(0, level > 4 ? 100 : level * 25);
     }
-    if (result != kIOReturnSuccess || len < 49) return;
-    if (!hidMotion) {   /* open for a Pro Controller's rumble only: the sticks, nothing else */
-        if (id != 0x30 || !hidStickPad) return;
-        runtime_gamepad_switch_left((__bridge void *)hidStickPad, p[6] | (p[7] & 15) << 8, (p[7] >> 4) | p[8] << 4);
-        runtime_gamepad_switch_right((__bridge void *)hidStickPad, p[9] | (p[10] & 15) << 8, (p[10] >> 4) | p[11] << 4);
-        return;
-    }
+    if (result != kIOReturnSuccess || len < 49 || !hidMotion) return;
     if (id == 0x21 && (p[13] & 0x80) && p[14] == 0x10) {   /* an SPI read's reply: address at 15, size at 19, data at 20 */
         uint32_t at = p[15] | p[16] << 8 | p[17] << 16 | (uint32_t)p[18] << 24;
         if (at == 0x8026 && p[19] >= 26 && p[20] == 0xB2 && p[21] == 0xA1) { hidUserCalibration = YES; hid_calibration(p + 22, "user"); }
@@ -784,7 +759,7 @@ static BOOL hid_rumble_start(GCController *c) {   /* main queue, rumbleQueue mad
     static const uint8_t on[1] = {0x01};
     if (right) hid_subcommand_on(hidDevice, 0x48, on, sizeof on);
     if (left) hid_subcommand_on(hidLeft, 0x48, on, sizeof on);
-    hidRumble = YES; hidRumblePad = c; hidStickPad = right && !joyCon ? c : nil;
+    hidRumble = YES; hidRumblePad = c;
     IOHIDDeviceRef d = right ? (IOHIDDeviceRef)CFRetain(hidDevice) : NULL, l = left ? (IOHIDDeviceRef)CFRetain(hidLeft) : NULL;
     dispatch_async(rumbleQueue, ^{
         if (rumbleHid) CFRelease(rumbleHid);
@@ -799,8 +774,6 @@ static BOOL hid_rumble_start(GCController *c) {   /* main queue, rumbleQueue mad
 static void hid_rumble_stop(void) {   /* main queue */
     if (!hidRumble) return;
     hidRumble = NO; hidRumblePad = nil;
-    if (hidStickPad && !hidMotion) { runtime_gamepad_switch_left(NULL, -1, -1); runtime_gamepad_switch_right(NULL, -1, -1); }
-    hidStickPad = nil;
     dispatch_async(rumbleQueue, ^{   /* after the timer's last report: leave the controller neutral */
         static const uint8_t neutral[8] = {0x00, 0x01, 0x40, 0x40, 0x00, 0x01, 0x40, 0x40};
         if (rumbleHid) { hid_write(rumbleHid, 0x10, neutral, sizeof neutral); CFRelease(rumbleHid); } rumbleHid = NULL;
@@ -932,17 +905,17 @@ static void motion_take(GCController *c, const char *name) {   /* main queue */
     GCMotion *m = c.motion;
     if ([c.productCategory isEqualToString:@"DualShock 4"]) {   /* its GCMotion yields 0 samples: read its HID IMU instead */
         if (hid_imu_start(c)) return;   /* the v1 Bluetooth profile; v2 or USB has no matching profile and keeps GCMotion below */
-    } else if (!m || !m.hasRotationRate) {
+    } else if (!m || !m.hasRotationRate || switch_pad_hid_only(name)) {   /* switch_left_fallback.h */
         if ([c.productCategory containsString:@"Joy-Con"] || [c.productCategory isEqualToString:@"Switch Pro Controller"]) {
             /* PR #889: a paired Joy-Con's right HID sensor, or a Pro Controller's; c takes the motion only if it opens */
-            motion_release(c); hid_motion_stop(); zeroSince = 0; motionSeen = hidAsked = NO; motionBad = 0;
+            motion_release(c); hid_motion_stop(); zeroSince = 0; motionSeen = hidAsked = NO;
             hid_motion_start(c);
         } else if (!hid_imu_start(c)) fprintf(stderr, "[gyro] %s has no gyro: no motion from it\n", name);   /* PR #309: IMU in its HID reports (8BitDo Ultimate 2) */
         return;
     }
     motion_release(c);
     if (m.sensorsRequireManualActivation) m.sensorsActive = YES;
-    hid_motion_stop(); zeroSince = 0; motionSeen = hidAsked = NO; motionBad = 0; native_motion_deadzone_default(0);
+    hid_motion_stop(); zeroSince = 0; motionSeen = hidAsked = NO; native_motion_deadzone_default(0);
     motionPad = c;
     m.valueChangedHandler = ^(GCMotion *changed) { motion_sample(changed); };
     native_motion_live(1);
@@ -953,7 +926,8 @@ void runtime_feedback_attach(GCController *c) {   /* main queue */
     const char *name = (c.vendorName ?: @"controller").UTF8String;
     if (runtime_rumble_enabled() && !(FEEDBACK_KEEP_FIRST && rumbleOwner)) rumble_take(c, name);
     feedback_game_attach(c, name);
-    if (runtime_gyro_enabled() && !(FEEDBACK_KEEP_FIRST && motionPad)) motion_take(c, name);
+    /* switch_pad_hid_only: its sticks come with the HID motion stream, so it opens even with the gyro off */
+    if ((runtime_gyro_enabled() || switch_pad_hid_only(name)) && !(FEEDBACK_KEEP_FIRST && motionPad)) motion_take(c, name);
 }
 /* DSU changes only the fusion source, never the native controller lifecycle. */
 void runtime_feedback_motion_source_changed(void) {

@@ -78,7 +78,7 @@ static void refresh_gamepads(void) {
         if (controller == rawLeftController && switch_left_get(&rawLeft, lx, ly, runtime_now_ns(), &rawX, &rawY)) {
             lx = gamepad_hid_reach(&rawLeftReach[0], rawX); ly = gamepad_hid_reach(&rawLeftReach[1], rawY);   /* the stick's reach (#2417) */
             rawAt = rawLeft.at;
-            if (!wasActive) fprintf(stderr, "[totk-input] Switch left stick: native axes stuck at zero or pointing elsewhere; using live HID input\n");
+            if (!wasActive) fprintf(stderr, "[totk-input] Switch left stick: %s; using live HID input\n", rawLeft.hidOnly ? "a pad read from HID only" : "native axes stuck at zero");
         }
         next.lx = stronger_axis(next.lx, stick_axis(lx));
         next.ly = stronger_axis(next.ly, stick_axis(ly));
@@ -89,7 +89,7 @@ static void refresh_gamepads(void) {
         if (controller == rawRightController && switch_left_get(&rawRight, rx, ry, runtime_now_ns(), &rawRX, &rawRY)) {
             rx = gamepad_hid_reach(&rawRightReach[0], rawRX); ry = gamepad_hid_reach(&rawRightReach[1], rawRY);
             rawRightAt = rawRight.at;
-            if (!rightWasActive) fprintf(stderr, "[totk-input] Switch right stick: native axes stuck at zero or pointing elsewhere; using live HID input\n");
+            if (!rightWasActive) fprintf(stderr, "[totk-input] Switch right stick: %s; using live HID input\n", rawRight.hidOnly ? "a pad read from HID only" : "native axes stuck at zero");
         }
         next.rx = stronger_axis(next.rx, stick_axis(rx));
         next.ry = stronger_axis(next.ry, stick_axis(ry));
