@@ -1,25 +1,29 @@
 {
-  "version": "1.2.1",
+  "version": "1.2.3",
   "items": [
     {
-      "zh": "新增游戏：火焰纹章：万缕千丝",
-      "en": "A new game: Fire Emblem: Fortune's Weave"
+      "zh": "时之笛：设置里新增“瞬移”功能。共 214 个地点；",
+      "en": "Ocarina of Time: new Fast Travel in the settings. 214 spots in all."
     },
     {
-      "zh": "时之笛：修好地面上一条条交叉的条纹",
-      "en": "Ocarina of Time: no more crossed streaks on the ground"
+      "zh": "时之笛：设置里新增“模型选择”功能。共115模型。",
+      "en": "Ocarina of Time: new Models in the settings. 115 models in all."
     },
     {
-      "zh": "王国之泪 / 旷野之息 / 时之笛 / 大金刚 / Pokopia（Mac）：不锁帧时最高帧率从 144 提到 165。",
-      "en": "Tears of the Kingdom / Breath of the Wild / Ocarina of Time / Donkey Kong Bananza / Pokémon Pokopia (Mac): the uncapped frame rate goes up to 165 instead of 144."
+      "zh": "时之笛 / 王国之泪 / 旷野之息：新增“自适应窗口分辨率”，画面跟着窗口的大小和形状渲染。",
+      "en": "Ocarina of Time / Tears of the Kingdom / Breath of the Wild: new Resolution follows the window: the picture is drawn at the window's size and shape."
     },
     {
-      "zh": "存档同步：换了一个新的同步文件夹后，存档又能正常上传了。",
-      "en": "Save sync: after you choose another sync folder, saves upload to it again."
+      "zh": "旷野之息：高帧率下物体不再停住不动（例如神庙里射断绳子后吊桥不落、滚球停在坡上）。",
+      "en": "Breath of the Wild: at high frame rates objects no longer freeze in place (a shrine bridge stays up after its rope is shot, balls stop on slopes)."
     },
     {
-      "zh": "收进玩家贡献的新着色器，减少游玩时的卡顿。",
-      "en": "New shaders contributed by players, for fewer stutters in play."
+      "zh": "火焰纹章：万缕千丝：高帧率下布料、头发和物理正常；更快、更省内存；收录更多着色器。路易吉洋馆 3：支持 1.4.0 更新版。",
+      "en": "Fire Emblem: Fortune's Weave: cloth, hair and physics right at high frame rates; faster and lighter on memory; more shaders included. Luigi's Mansion 3: update 1.4.0 builds too."
+    },
+    {
+      "zh": "手柄：北通鲲鹏 20 精英版等 Switch 模式手柄的摇杆和体感读错时，改读手柄的原始数据；8BitDo Ultimate 2C 这类系统不认的手柄可以设置成直接读取。",
+      "en": "Controllers: Switch-mode pads whose sticks and motion macOS misreads (such as the Betop Kunpeng 20 Elite) are read from their raw reports; pads macOS does not offer (such as the 8BitDo Ultimate 2C) can be read directly."
     }
   ]
 }
